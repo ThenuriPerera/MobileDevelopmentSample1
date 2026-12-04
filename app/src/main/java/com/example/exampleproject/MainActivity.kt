@@ -11,21 +11,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.exampleproject.data.database.TaskDatabase
 import com.example.exampleproject.data.model.Task
+import com.example.exampleproject.data.repository.TaskRepository
 import com.example.exampleproject.ui.screens.AddTaskScreen
 import com.example.exampleproject.ui.screens.EditTaskScreen
 import com.example.exampleproject.ui.screens.HomeScreen
 import com.example.exampleproject.ui.theme.ExampleProjectTheme
+import com.example.exampleproject.viewmodel.TaskViewModel
+import com.example.exampleproject.viewmodel.TaskViewModelFactory
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -45,34 +53,58 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        // Create the Room database
+        val database = TaskDatabase.getDatabase(this)
+
+        // Create the Repository
+        val repository = TaskRepository(database.taskDao())
+
+        // Create the ViewModel using its Factory
+        val factory = TaskViewModelFactory(repository)
+
+        val taskViewModel = ViewModelProvider(
+            this,
+            factory
+        )[TaskViewModel::class.java]
+
+        // Insert sample tasks only if the database is empty
+        lifecycleScope.launch {
+            if (repository.allTasks.first().isEmpty()) {
+
+                repository.insertTask(
+                    Task(
+                        title = "Complete Android Assignment",
+                        description = "Finish the mobile development assignment",
+                        category = "Assignment"
+                    )
+                )
+
+                repository.insertTask(
+                    Task(
+                        title = "Study Database Management",
+                        description = "Review database lecture notes",
+                        category = "Study"
+                    )
+                )
+
+                repository.insertTask(
+                    Task(
+                        title = "Review Kotlin Notes",
+                        description = "Study Kotlin programming concepts",
+                        category = "Study",
+                        isCompleted = true
+                    )
+                )
+            }
+        }
+
         setContent {
             ExampleProjectTheme {
 
                 val navController = rememberNavController()
 
-                val tasks = remember {
-                    mutableStateListOf(
-                        Task(
-                            id = 1,
-                            title = "Complete Android Assignment",
-                            description = "Finish the mobile development assignment",
-                            category = "Assignment"
-                        ),
-                        Task(
-                            id = 2,
-                            title = "Study Database Management",
-                            description = "Review database lecture notes",
-                            category = "Study"
-                        ),
-                        Task(
-                            id = 3,
-                            title = "Review Kotlin Notes",
-                            description = "Study Kotlin programming concepts",
-                            category = "Study",
-                            isCompleted = true
-                        )
-                    )
-                }
+                // Observe tasks from the Room database
+                val tasks by taskViewModel.allTasks.collectAsState()
 
                 NavHost(
                     navController = navController,
@@ -96,17 +128,26 @@ class MainActivity : ComponentActivity() {
                             },
 
                             onDeleteTaskClick = { taskId ->
-                                tasks.removeAll { it.id == taskId }
-                            },
-
-                            onCompletionChange = { taskId, isCompleted ->
-                                val index = tasks.indexOfFirst {
+                                val task = tasks.firstOrNull {
                                     it.id == taskId
                                 }
 
-                                if (index != -1) {
-                                    tasks[index] = tasks[index].copy(
-                                        isCompleted = isCompleted
+                                if (task != null) {
+                                    taskViewModel.deleteTask(task)
+                                }
+                            },
+
+                            onCompletionChange = { taskId, isCompleted ->
+
+                                val task = tasks.firstOrNull {
+                                    it.id == taskId
+                                }
+
+                                if (task != null) {
+                                    taskViewModel.updateTask(
+                                        task.copy(
+                                            isCompleted = isCompleted
+                                        )
                                     )
                                 }
                             }
@@ -117,17 +158,18 @@ class MainActivity : ComponentActivity() {
                     composable(AppRoutes.ADD_TASK) {
 
                         AddTaskScreen(
-                            onSave = { title, description, category, dueDate ->
+
+                            onSave = {
+                                    title, description, category, dueDate ->
 
                                 val newTask = Task(
-                                    id = (tasks.maxOfOrNull { it.id } ?: 0) + 1,
                                     title = title,
                                     description = description,
                                     category = category,
                                     dueDate = parseDueDate(dueDate)
                                 )
 
-                                tasks.add(newTask)
+                                taskViewModel.insertTask(newTask)
 
                                 navController.popBackStack()
                             },
@@ -159,20 +201,17 @@ class MainActivity : ComponentActivity() {
                             EditTaskScreen(
                                 task = task,
 
-                                onUpdate = { title, description, category, dueDate ->
+                                onUpdate = {
+                                        title, description, category, dueDate ->
 
-                                    val index = tasks.indexOfFirst {
-                                        it.id == task.id
-                                    }
+                                    val updatedTask = task.copy(
+                                        title = title,
+                                        description = description,
+                                        category = category,
+                                        dueDate = parseDueDate(dueDate)
+                                    )
 
-                                    if (index != -1) {
-                                        tasks[index] = tasks[index].copy(
-                                            title = title,
-                                            description = description,
-                                            category = category,
-                                            dueDate = parseDueDate(dueDate)
-                                        )
-                                    }
+                                    taskViewModel.updateTask(updatedTask)
 
                                     navController.popBackStack()
                                 },
@@ -191,6 +230,7 @@ class MainActivity : ComponentActivity() {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
+
                                 Text(
                                     text = "Task not found",
                                     style = MaterialTheme.typography.titleLarge
