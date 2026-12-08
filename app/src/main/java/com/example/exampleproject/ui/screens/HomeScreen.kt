@@ -31,6 +31,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.exampleproject.data.model.Task
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.Alignment
 
 @Composable
 fun HomeScreen(
@@ -43,6 +49,12 @@ fun HomeScreen(
     val totalTasks = tasks.size
     val completedTasks = tasks.count { it.isCompleted }
     val pendingTasks = totalTasks - completedTasks
+    var searchQuery by remember {
+        mutableStateOf("")
+    }
+    val filteredTasks = tasks.filter { task ->
+        task.title.contains(searchQuery.trim(), ignoreCase = true)
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize()
@@ -121,6 +133,29 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text("Search tasks...")
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search"
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                )
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
             Text(
                 text = "My Tasks",
                 fontSize = 20.sp,
@@ -129,13 +164,18 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (tasks.isEmpty()) {
+            if (filteredTasks.isEmpty()) {
                 Text(
-                    text = "No tasks available. Add your first task!",
+                    text = if (searchQuery.isBlank()) {
+                        "No tasks available. Add your first task!"
+                    } else {
+                        "No matching tasks found."
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                tasks.forEach { task ->
+                filteredTasks.forEach { task ->
                     TaskItem(
                         task = task,
                         onEditClick = {
