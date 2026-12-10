@@ -37,6 +37,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 
 @Composable
 fun HomeScreen(
@@ -52,8 +54,40 @@ fun HomeScreen(
     var searchQuery by remember {
         mutableStateOf("")
     }
+    var selectedCategory by remember {
+        mutableStateOf("All")
+    }
+    var selectedStatus by remember {
+        mutableStateOf("All")
+    }
+
+    var statusMenuExpanded by remember {
+        mutableStateOf(false)
+    }
+
+    var categoryMenuExpanded by remember {
+        mutableStateOf(false)
+    }
+
+    val categoryOptions = listOf("All") +
+            tasks.map { it.category }.distinct().sorted()
     val filteredTasks = tasks.filter { task ->
-        task.title.contains(searchQuery.trim(), ignoreCase = true)
+
+        val matchesSearch = task.title.contains(
+            searchQuery.trim(),
+            ignoreCase = true
+        )
+
+        val matchesCategory = selectedCategory == "All" ||
+                task.category.equals(selectedCategory, ignoreCase = true)
+
+        val matchesStatus = when (selectedStatus) {
+            "Pending" -> !task.isCompleted
+            "Completed" -> task.isCompleted
+            else -> true
+        }
+
+        matchesSearch && matchesCategory && matchesStatus
     }
 
     Scaffold(
@@ -157,6 +191,74 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
+                text = "Filter by Category",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            TextButton(
+                onClick = {
+                    categoryMenuExpanded = true
+                }
+            ) {
+                Text("Category: $selectedCategory")
+
+                DropdownMenu(
+                    expanded = categoryMenuExpanded,
+                    onDismissRequest = {
+                        categoryMenuExpanded = false
+                    }
+                ) {
+                    categoryOptions.forEach { category ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(category)
+                            },
+                            onClick = {
+                                selectedCategory = category
+                                categoryMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Filter by Status",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            TextButton(
+                onClick = {
+                    statusMenuExpanded = true
+                }
+            ) {
+                Text("Status: $selectedStatus")
+
+                DropdownMenu(
+                    expanded = statusMenuExpanded,
+                    onDismissRequest = {
+                        statusMenuExpanded = false
+                    }
+                ) {
+                    listOf("All", "Pending", "Completed").forEach { status ->
+
+                        DropdownMenuItem(
+                            text = {
+                                Text(status)
+                            },
+                            onClick = {
+                                selectedStatus = status
+                                statusMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
                 text = "My Tasks",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
@@ -166,7 +268,7 @@ fun HomeScreen(
 
             if (filteredTasks.isEmpty()) {
                 Text(
-                    text = if (searchQuery.isBlank()) {
+                    text = if (tasks.isEmpty()) {
                         "No tasks available. Add your first task!"
                     } else {
                         "No matching tasks found."
